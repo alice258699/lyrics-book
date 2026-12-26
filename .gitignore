@@ -1,0 +1,6 @@
+# 重要：切勿將含個人 Gemini API Key 的設定檔上傳到 GitHub！
+config.json
+projects/
+.DS_Store
+Thumbs.db
+desktop.ini

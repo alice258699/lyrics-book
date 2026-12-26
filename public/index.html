@@ -1,0 +1,346 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0" />
+  <title>♪ 歌詞本製作工具 — Lyrics Book Studio</title>
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-icon">♪</span>
+      <div class="brand-text">
+        <h1>歌詞本製作工具</h1>
+        <span class="brand-sub" id="statusPill">初始化中...</span>
+      </div>
+    </div>
+
+    <form class="search-bar" id="searchForm">
+      <input
+        type="text"
+        id="searchInput"
+        placeholder="輸入歌名、歌手，或貼上 YouTube / Spotify 網址..."
+        autocomplete="off"
+      />
+      <button type="submit" class="btn btn-primary" id="searchBtn">搜尋歌詞</button>
+      <button type="button" class="btn btn-ghost" id="manualAddBtn" title="手動新增空白歌曲">＋手動新增</button>
+    </form>
+
+    <div class="topbar-actions">
+      <button type="button" class="btn btn-ghost" id="lanBtn" title="iPad 同 Wi-Fi 連線">📱 iPad 連線</button>
+      <button type="button" class="btn btn-ghost" id="projectsBtn" title="儲存或讀取歌單專案">📂 歌單專案</button>
+      <button type="button" class="btn btn-ghost" id="settingsBtn" title="設定 Gemini API Key 與資料夾">⚙️ 設定</button>
+    </div>
+  </header>
+
+  <div class="api-warning-bar hidden" id="apiWarningBar">
+    <span>⚠️ 尚未設定 <strong>Gemini API Key</strong>：目前僅能使用免費歌詞庫（歌量較少，且無法自動標註日文假名與自創讀音）。</span>
+    <button type="button" class="btn-mini" id="openSettingsFromBarBtn">立即設定 API Key</button>
+  </div>
+
+  <main class="workspace">
+    <!-- Left Column: Songbook Queue & Editor -->
+    <aside class="sidebar">
+      <!-- Songbook Queue & Export -->
+      <section class="panel queue-panel">
+        <div class="panel-header">
+          <h2>歌單清單 <span class="badge" id="songCountBadge">0 首</span></h2>
+          <div class="panel-header-actions">
+            <button type="button" class="btn-mini" id="saveProjectQuickBtn" title="儲存目前歌單">💾 存歌單</button>
+            <button type="button" class="btn-mini btn-danger-text" id="clearQueueBtn" title="清空歌單">清空</button>
+          </div>
+        </div>
+        <div class="song-list" id="songList">
+          <div class="empty-hint">尚未加入歌曲，請在上方搜尋歌名或貼上網址 ♪</div>
+        </div>
+
+        <div class="export-box">
+          <div class="field-row">
+            <label for="exportFilename">輸出檔名</label>
+            <input type="text" id="exportFilename" placeholder="自動帶入歌名或歌回名稱" />
+          </div>
+          <div class="field-row" id="subfolderRow">
+            <label for="exportSubfolder">儲存位置</label>
+            <div class="folder-row">
+              <select id="exportSubfolder">
+                <option value="">（直接存於 2歌回用）</option>
+              </select>
+              <button type="button" class="btn-mini" id="newFolderBtn" title="在 2歌回用 建立新子資料夾">＋資料夾</button>
+            </div>
+          </div>
+          <div class="export-actions">
+            <button type="button" class="btn btn-accent" id="savePdfBtn">📄 儲存 PDF 到歌回資料夾</button>
+            <button type="button" class="btn btn-secondary" id="downloadPdfBtn" title="下載 PDF 到目前裝置">⬇ 下載 PDF</button>
+            <button type="button" class="btn btn-ghost" id="printPdfBtn" title="使用瀏覽器列印或另存 PDF">🖨 列印 / 另存 PDF</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Active Song Editor -->
+      <section class="panel editor-panel" id="editorPanel">
+        <div class="panel-header">
+          <h2>歌曲編輯與排版</h2>
+          <span class="fit-status" id="fitStatusBadge">等待歌曲</span>
+        </div>
+
+        <div class="editor-grid">
+          <div class="field-row">
+            <label for="songTitleInput">歌名</label>
+            <input type="text" id="songTitleInput" placeholder="例如：晴る" />
+          </div>
+          <div class="field-row">
+            <label for="songArtistInput">歌手</label>
+            <input type="text" id="songArtistInput" placeholder="例如：ヨルシカ" />
+          </div>
+          <div class="field-row">
+            <label for="songLangSelect">語言</label>
+            <select id="songLangSelect">
+              <option value="ja">日文（含假名標註）</option>
+              <option value="zh">繁體中文</option>
+              <option value="en">英文 / 其他</option>
+              <option value="mixed">混合（含日文假名）</option>
+            </select>
+          </div>
+          <div class="field-row">
+            <label for="titlePosSelect">標題位置</label>
+            <select id="titlePosSelect">
+              <option value="top-left">最前面（左上角）</option>
+              <option value="bottom-right">右下角（結尾後）</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Special Japanese Readings Alert -->
+        <div class="special-readings hidden" id="specialReadingsBox">
+          <div class="sr-title">⚠️ 日文特殊 / 自創讀音查證提醒（點擊可搜尋定位）</div>
+          <div class="sr-list" id="specialReadingsList"></div>
+        </div>
+
+        <!-- Chorus Color Tagging Bar -->
+        <div class="chorus-bar">
+          <div class="chorus-header">
+            <span>合唱分詞標色</span>
+            <button type="button" class="btn-mini" id="manageSingersBtn">編輯名單</button>
+          </div>
+          <div class="singer-chips" id="singerChips"></div>
+        </div>
+
+        <!-- Lyrics Toolbar -->
+        <div class="lyrics-toolbar">
+          <button type="button" class="btn-mini" id="insertRubyBtn" title="將選取的漢字加上假名語法">＋標註假名 {漢|かな}</button>
+          <button type="button" class="btn-mini" id="refetchAiBtn" title="重新用 AI 查證歌詞與假名">✨ 重新 AI 查證</button>
+          <label class="toggle-inline">
+            <input type="checkbox" id="showLegendToggle" />
+            <span>顯示合唱色票圖例</span>
+          </label>
+        </div>
+
+        <textarea
+          id="lyricsTextarea"
+          class="lyrics-textarea"
+          spellcheck="false"
+          placeholder="每行一句歌詞，空一行代表分段。&#10;日文假名語法：{永遠|とわ}の{隙間|すきま}&#10;合唱分色語法：[絡綺] 這一句會顯示綠色"
+        ></textarea>
+
+        <!-- Layout Controls -->
+        <details class="layout-controls" open>
+          <summary>
+            <span>排版微調（優先級：段距 &gt; 字體 &gt; 行距 &gt; 直欄數）</span>
+            <button type="button" class="btn-mini" id="autoFitBtn">⚡ 自動最佳化</button>
+          </summary>
+          <div class="controls-body">
+            <label class="toggle-inline">
+              <input type="checkbox" id="autoFitToggle" checked />
+              <span>編輯時自動調整至剛好 1 頁</span>
+            </label>
+            <div class="slider-row">
+              <span>直欄數</span>
+              <select id="colCountSelect">
+                <option value="2">2 欄（標準）</option>
+                <option value="3">3 欄（歌詞較多）</option>
+                <option value="4">4 欄（超長歌詞）</option>
+              </select>
+            </div>
+            <div class="slider-row">
+              <span>字體大小</span>
+              <input type="range" id="fontSizeRange" min="7.5" max="16" step="0.25" value="11.5" />
+              <span class="val" id="fontSizeVal">11.5pt</span>
+            </div>
+            <div class="slider-row">
+              <span>行距</span>
+              <input type="range" id="lineHeightRange" min="1.35" max="2.6" step="0.05" value="1.95" />
+              <span class="val" id="lineHeightVal">1.95</span>
+            </div>
+            <div class="slider-row">
+              <span>段距</span>
+              <input type="range" id="stanzaGapRange" min="4" max="26" step="1" value="14" />
+              <span class="val" id="stanzaGapVal">14pt</span>
+            </div>
+            <div class="slider-row">
+              <span>頁邊距</span>
+              <input type="range" id="marginRange" min="10" max="24" step="1" value="17" />
+              <span class="val" id="marginVal">17mm</span>
+            </div>
+          </div>
+        </details>
+      </section>
+    </aside>
+
+    <!-- Right Column: Live A4 Preview -->
+    <section class="preview-pane">
+      <div class="preview-toolbar">
+        <div class="preview-info" id="previewInfo">A4 預覽（210 × 297 mm）</div>
+        <div class="preview-controls">
+          <label class="toggle-inline">
+            <input type="checkbox" id="previewAllToggle" />
+            <span>預覽全部頁面</span>
+          </label>
+          <select id="zoomSelect">
+            <option value="fit">符合視窗</option>
+            <option value="0.75">75%</option>
+            <option value="1">100%</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="preview-stage" id="previewStage">
+        <div class="preview-empty" id="previewEmpty">
+          <div class="preview-empty-card">
+            <div class="big-note">♪</div>
+            <h3>開始製作你的歌回歌詞本</h3>
+            <p>在上方輸入歌名或貼上 YouTube / Spotify 網址，工具會自動：</p>
+            <ul>
+              <li>偵測同名歌曲並讓你選擇正確版本</li>
+              <li>依唱句與旋律斷行，不折行、好做筆記</li>
+              <li>查證日文歌詞與自創讀音（当て字），標註假名</li>
+              <li>依「段距 &gt; 字體 &gt; 行距 &gt; 直欄數」自動收進 1 頁 A4</li>
+              <li>支援單曲與多首合輯、合唱分色，直接存入 iCloud「2歌回用」</li>
+            </ul>
+          </div>
+        </div>
+        <div class="preview-pages" id="previewPages"></div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Hidden measurement sandbox for exact A4 auto-fit -->
+  <div id="measureHost" class="measure-host" aria-hidden="true"></div>
+
+  <!-- Modal: Disambiguation / Song Picker -->
+  <div class="modal-backdrop hidden" id="pickerModal">
+    <div class="modal">
+      <div class="modal-header">
+        <h3>選擇要製作的歌曲</h3>
+        <button type="button" class="modal-close" data-close="pickerModal">✕</button>
+      </div>
+      <div class="modal-body">
+        <p class="modal-desc" id="pickerDesc">找到以下相符或同名歌曲，請點選正確的那一首：</p>
+        <div class="candidate-list" id="candidateList"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Settings -->
+  <div class="modal-backdrop hidden" id="settingsModal">
+    <div class="modal">
+      <div class="modal-header">
+        <h3>工具設定</h3>
+        <button type="button" class="modal-close" data-close="settingsModal">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="form-group">
+          <label for="apiKeyInput">Gemini API Key（用於自動查歌詞、唱句斷行與日文自創假名查證）</label>
+          <input type="password" id="apiKeyInput" placeholder="貼上 AIzaSy... 開頭的 API Key" />
+          <div class="help-text" id="apiKeyStatusText">可於 Google AI Studio (aistudio.google.com) 免費申請 API Key。</div>
+        </div>
+        <div class="form-group">
+          <label for="modelSelect">Gemini 模型</label>
+          <select id="modelSelect">
+            <option value="gemini-3.5-flash-lite">gemini-3.5-flash-lite（推薦：免費方案可用、速度快）</option>
+            <option value="gemini-3.5-flash">gemini-3.5-flash（標準版）</option>
+            <option value="gemini-flash-latest">gemini-flash-latest（最新 Flash）</option>
+            <option value="gemini-pro-latest">gemini-pro-latest（高精度版）</option>
+          </select>
+        </div>
+        <div class="form-group" id="outputDirGroup">
+          <label for="outputDirInput">預設輸出資料夾（留空則自動使用「2歌回用」）</label>
+          <input type="text" id="outputDirInput" placeholder="自動偵測 2歌回用 資料夾" />
+          <div class="help-text" id="currentOutputDirText"></div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-ghost" data-close="settingsModal">取消</button>
+        <button type="button" class="btn btn-primary" id="saveSettingsBtn">儲存設定</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: iPad LAN Connection -->
+  <div class="modal-backdrop hidden" id="lanModal">
+    <div class="modal modal-sm">
+      <div class="modal-header">
+        <h3>📱 iPad Air / 區網連線</h3>
+        <button type="button" class="modal-close" data-close="lanModal">✕</button>
+      </div>
+      <div class="modal-body lan-body">
+        <p>請確認 iPad Air 與這台電腦連上<strong>同一個 Wi-Fi</strong>，再用相機掃描下方 QR Code 或於 Safari 輸入網址：</p>
+        <div class="qr-box" id="qrBox"></div>
+        <div class="lan-url-box" id="lanUrlBox"></div>
+        <p class="help-text">在 iPad 上編輯並點擊「儲存 PDF 到歌回資料夾」，檔案會直接寫入電腦的 iCloud Drive 並自動同步回 iPad！</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Projects -->
+  <div class="modal-backdrop hidden" id="projectsModal">
+    <div class="modal">
+      <div class="modal-header">
+        <h3>📂 歌單專案（可跨電腦 / iPad 續編）</h3>
+        <button type="button" class="modal-close" data-close="projectsModal">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="project-save-row">
+          <input type="text" id="projectNameInput" placeholder="輸入歌單專案名稱（例如：2612聖誕歌回）" />
+          <button type="button" class="btn btn-primary" id="saveProjectBtn">儲存目前歌單</button>
+        </div>
+        <div class="project-list" id="projectList"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Manage Singers -->
+  <div class="modal-backdrop hidden" id="singersModal">
+    <div class="modal modal-sm">
+      <div class="modal-header">
+        <h3>合唱分詞名單與顏色</h3>
+        <button type="button" class="modal-close" data-close="singersModal">✕</button>
+      </div>
+      <div class="modal-body">
+        <div id="singersEditorList" class="singers-editor-list"></div>
+        <div class="add-singer-row">
+          <input type="text" id="newSingerName" placeholder="歌手名稱（如：艾弗爾）" />
+          <input type="color" id="newSingerColor" value="#d4a017" />
+          <button type="button" class="btn btn-primary" id="addSingerBtn">新增</button>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-primary" data-close="singersModal">完成</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Loading Overlay -->
+  <div class="loading-overlay hidden" id="loadingOverlay">
+    <div class="loading-card">
+      <div class="spinner"></div>
+      <div class="loading-text" id="loadingText">正在搜尋歌詞並查證日文讀音...</div>
+    </div>
+  </div>
+
+  <!-- Toast -->
+  <div class="toast hidden" id="toast"></div>
+
+  <script src="./app.js"></script>
+</body>
+</html>
