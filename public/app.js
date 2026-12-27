@@ -384,7 +384,7 @@ function createSongObj(partial = {}) {
       columns: 2,
       fontSize: 11.5,
       lineHeight: 1.95,
-      stanzaGap: 14,
+      stanzaGap: 0,
       margin: 17,
       colGap: 13,
       ...(partial.layout || {}),
@@ -590,8 +590,8 @@ function autoFitSong(song) {
 
   const baseLineHeight = isJa ? 2.05 : 1.9;
   const minLineHeight = isJa ? 1.55 : 1.4;
-  const baseStanzaGap = 15;
-  const minStanzaGap = 6;
+  const baseStanzaGap = 0;
+  const minStanzaGap = 0;
   const baseFont = 12;
   const minFont = 8.5;
 
@@ -626,13 +626,13 @@ function autoFitSong(song) {
         layout = best;
       }
 
-      // If sparse (fillRatio < 0.72), scale UP font, lineHeight, stanzaGap!
+      // If sparse (fillRatio < 0.72), scale UP font & lineHeight (keep stanzaGap 0)
       if (m.fillRatio < 0.72) {
         const expandSteps = [
-          { fontSize: 12.5, lineHeight: baseLineHeight + 0.1, stanzaGap: 17 },
-          { fontSize: 13.0, lineHeight: baseLineHeight + 0.2, stanzaGap: 19 },
-          { fontSize: 13.5, lineHeight: baseLineHeight + 0.25, stanzaGap: 21 },
-          { fontSize: 14.0, lineHeight: baseLineHeight + 0.3, stanzaGap: 22 },
+          { fontSize: 12.5, lineHeight: baseLineHeight + 0.1 },
+          { fontSize: 13.0, lineHeight: baseLineHeight + 0.2 },
+          { fontSize: 13.5, lineHeight: baseLineHeight + 0.25 },
+          { fontSize: 14.0, lineHeight: baseLineHeight + 0.3 },
         ];
         for (const step of expandSteps) {
           const cand = { ...layout, ...step };
