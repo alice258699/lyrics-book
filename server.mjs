@@ -332,6 +332,90 @@ async function getLrclibById(id) {
   }
 }
 
+async function searchItunes(query) {
+  const results = [];
+  const seen = new Set();
+  for (const country of ['TW', 'JP']) {
+    try {
+      const url = `https://itunes.apple.com/search?term=${encodeURIComponent(query)}&entity=song&country=${country}&limit=5`;
+      const resp = await fetchWithTimeout(url, {}, 8000);
+      if (!resp.ok) continue;
+      const data = await resp.json();
+      for (const item of data.results || []) {
+        const key = `${(item.trackName || '').toLowerCase()}::${(item.artistName || '').toLowerCase()}`;
+        if (!seen.has(key) && item.trackName) {
+          seen.add(key);
+          results.push({
+            title: item.trackName,
+            artist: item.artistName || '',
+            album: item.collectionName || '',
+            year: item.releaseDate ? item.releaseDate.slice(0, 4) : '',
+            country,
+          });
+        }
+      }
+    } catch {}
+  }
+  return results.slice(0, 8);
+}
+
+async function searchNetEase(query) {
+  try {
+    const url = `https://music.163.com/api/search/get/web?s=${encodeURIComponent(query)}&type=1&limit=6`;
+    const resp = await fetchWithTimeout(
+      url,
+      { headers: { 'User-Agent': 'Mozilla/5.0', Referer: 'https://music.163.com/' } },
+      8000
+    );
+    if (!resp.ok) return [];
+    const data = await resp.json();
+    return (data?.result?.songs || []).map((s) => ({
+      neteaseId: s.id,
+      title: s.name || '',
+      artist: (s.artists || []).map((a) => a.name).join(' / '),
+      album: s.album?.name || '',
+    }));
+  } catch {
+    return [];
+  }
+}
+
+async function getNetEaseLyrics(id) {
+  if (!id) return null;
+  try {
+    const url = `https://music.163.com/api/song/lyric?id=${encodeURIComponent(id)}&lv=1`;
+    const resp = await fetchWithTimeout(
+      url,
+      { headers: { 'User-Agent': 'Mozilla/5.0', Referer: 'https://music.163.com/' } },
+      8000
+    );
+    if (!resp.ok) return null;
+    const data = await resp.json();
+    const raw = data?.lrc?.lyric || '';
+    if (!raw) return null;
+    const cleaned = raw
+      .replace(/^\[\d{2}:\d{2}(?:\.\d{2,3})?\]\s*/gm, '')
+      .replace(/^(?:作[詞词]|作曲|編曲|制作人|混音|監製|出品)\s*[:：].*$/gm, '')
+      .trim();
+    return cleaned || null;
+  } catch {
+    return null;
+  }
+}
+
+async function findLyricsOvh(title, artist) {
+  if (!title || !artist) return null;
+  try {
+    const url = `https://api.lyrics.ovh/v1/${encodeURIComponent(artist)}/${encodeURIComponent(title)}`;
+    const resp = await fetchWithTimeout(url, {}, 8000);
+    if (!resp.ok) return null;
+    const data = await resp.json();
+    return data?.lyrics ? String(data.lyrics).trim() : null;
+  } catch {
+    return null;
+  }
+}
+
 async function findLrclibLyrics(title, artist) {
   try {
     const q = `${title} ${artist}`.trim();
@@ -444,36 +528,66 @@ async function handleSearch(body, cfg) {
     searchQueries.push(rawQuery);
   }
 
-  const lrclibResults = await searchLrclibMulti(searchQueries);
+  const primaryQ = searchQueries[0] || rawQuery;
+  const [lrclibResults, itunesResults, neteaseResults] = await Promise.all([
+    searchLrclibMulti(searchQueries),
+    searchItunes(primaryQ),
+    searchNetEase(primaryQ),
+  ]);
 
-  // If no Gemini API key, fall back to LRCLIB search results
+  // If no Gemini API key, merge LRCLIB + NetEase results
   if (!cfg.geminiApiKey) {
+    const merged = [];
+    const seen = new Set();
+    for (const r of lrclibResults) {
+      const k = `${r.title.toLowerCase()}::${r.artist.toLowerCase()}`;
+      if (!seen.has(k)) {
+        seen.add(k);
+        merged.push({
+          title: r.title,
+          artist: r.artist,
+          language: detectLanguage(r.title + ' ' + r.artist),
+          year: '',
+          note: r.album ? `專輯：${r.album}（LRCLIB）` : '來自 LRCLIB',
+          lrclibId: r.id,
+        });
+      }
+    }
+    for (const n of neteaseResults) {
+      const k = `${n.title.toLowerCase()}::${n.artist.toLowerCase()}`;
+      if (!seen.has(k)) {
+        seen.add(k);
+        merged.push({
+          title: n.title,
+          artist: n.artist,
+          language: detectLanguage(n.title + ' ' + n.artist),
+          year: '',
+          note: n.album ? `專輯：${n.album}（網易雲）` : '來自網易雲音樂',
+          neteaseId: n.neteaseId,
+        });
+      }
+    }
     return {
       resolvedFromUrl,
       usedAi: false,
-      candidates: lrclibResults.map((r) => ({
-        title: r.title,
-        artist: r.artist,
-        language: detectLanguage(r.title + ' ' + r.artist),
-        year: '',
-        note: r.album ? `專輯：${r.album}` : '來自 LRCLIB',
-        lrclibId: r.id,
-      })),
+      candidates: merged.slice(0, 12),
     };
   }
 
   const prompt = `使用者正在搜尋一首歌以製作歌回歌詞本。
 輸入內容：${rawQuery}
 ${resolvedFromUrl ? `從網址解析到的資訊：來源=${resolvedFromUrl.source}、標題="${resolvedFromUrl.rawTitle}"、頻道/作者="${resolvedFromUrl.author}"` : ''}
-${lrclibResults.length > 0 ? `LRCLIB 資料庫參考候選：\n${lrclibResults.slice(0, 6).map((r) => `- [id:${r.id}] ${r.title} / ${r.artist} (${r.album})`).join('\n')}` : ''}
+${itunesResults.length > 0 ? `iTunes 官方曲庫參考：\n${itunesResults.slice(0, 6).map((r) => `- ${r.title} / ${r.artist} (${r.year}, ${r.album})`).join('\n')}` : ''}
+${lrclibResults.length > 0 ? `LRCLIB 歌詞庫參考：\n${lrclibResults.slice(0, 6).map((r) => `- [lrclibId:${r.id}] ${r.title} / ${r.artist} (${r.album})`).join('\n')}` : ''}
+${neteaseResults.length > 0 ? `網易雲音樂參考：\n${neteaseResults.slice(0, 5).map((r) => `- [neteaseId:${r.neteaseId}] ${r.title} / ${r.artist}`).join('\n')}` : ''}
 
-請使用 Google 搜尋確認這首歌的資訊：
+請確認這首歌的資訊：
 1. 如果使用者只輸入歌名，而且有多首知名同名或近似歌名的歌曲（例如不同歌手的同名歌、翻唱/不同版本如 Yui final ver.、中/日文同名曲），請列出最多 6 首最可能的候選歌曲，讓使用者挑選！
 2. 如果使用者貼的是明確指向單一歌曲的網址，請將該首最準確的歌曲排在第一個（若仍有原唱版本差異也可附帶列出）。
 3. title 與 artist 必須完全保留官方原文，絕對不可翻譯（例如不可把 with、meets、feat. 翻成中文）。
 4. language 請填 "ja"（日文）、"zh"（中文）、"en"（英文）、"ko"（韓文）或 "mixed"（混合，若含日文歌詞請優先填 "ja"）。
-4. note 請用繁體中文簡短說明辨識資訊（例如：動畫《葬送的芙莉蓮》OP、電影主題曲、Vocaloid 初音未來、專輯名等）。
-5. 如果某候選對應到上面的 LRCLIB 項目，請填入其數字 id 到 lrclibId，否則填 null。
+5. note 請用繁體中文簡短說明辨識資訊（例如：動畫《葬送的芙莉蓮》OP、電影主題曲、Vocaloid 初音未來、專輯名等）。
+6. 若對應到上面 LRCLIB 或網易雲項目，請填入其數字 id 到 lrclibId / neteaseId，否則填 null。
 
 請「只回傳」合法 JSON，格式如下：
 {
@@ -484,7 +598,8 @@ ${lrclibResults.length > 0 ? `LRCLIB 資料庫參考候選：\n${lrclibResults.s
       "language": "ja",
       "year": "2024",
       "note": "簡短辨識說明",
-      "lrclibId": null
+      "lrclibId": null,
+      "neteaseId": null
     }
   ]
 }`;
@@ -520,6 +635,7 @@ async function handleLyrics(body, cfg) {
   const language = String(body.language || detectLanguage(title)).trim();
   const note = String(body.note || '').trim();
   const lrclibId = body.lrclibId || null;
+  const neteaseId = body.neteaseId || null;
 
   if (!title) throw new Error('缺少歌名');
 
@@ -527,8 +643,20 @@ async function handleLyrics(body, cfg) {
   if (lrclibId) {
     referenceLyrics = await getLrclibById(lrclibId);
   }
+  if (!referenceLyrics && neteaseId) {
+    referenceLyrics = await getNetEaseLyrics(neteaseId);
+  }
   if (!referenceLyrics) {
     referenceLyrics = await findLrclibLyrics(title, artist);
+  }
+  if (!referenceLyrics && artist) {
+    const ne = await searchNetEase(`${title} ${artist}`);
+    if (ne[0]?.neteaseId) {
+      referenceLyrics = await getNetEaseLyrics(ne[0].neteaseId);
+    }
+  }
+  if (!referenceLyrics && artist) {
+    referenceLyrics = await findLyricsOvh(title, artist);
   }
 
   // Fallback if no Gemini API Key

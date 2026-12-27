@@ -179,6 +179,43 @@ async function cloudGetLrclibById(id) {
   }
 }
 
+async function cloudSearchItunes(query) {
+  const results = [];
+  const seen = new Set();
+  for (const country of ['TW', 'JP']) {
+    try {
+      const resp = await fetch(`https://itunes.apple.com/search?term=${encodeURIComponent(query)}&entity=song&country=${country}&limit=5`);
+      if (!resp.ok) continue;
+      const data = await resp.json();
+      for (const item of data.results || []) {
+        const key = `${(item.trackName || '').toLowerCase()}::${(item.artistName || '').toLowerCase()}`;
+        if (!seen.has(key) && item.trackName) {
+          seen.add(key);
+          results.push({
+            title: item.trackName,
+            artist: item.artistName || '',
+            album: item.collectionName || '',
+            year: item.releaseDate ? item.releaseDate.slice(0, 4) : '',
+          });
+        }
+      }
+    } catch {}
+  }
+  return results.slice(0, 8);
+}
+
+async function cloudFindLyricsOvh(title, artist) {
+  if (!title || !artist) return null;
+  try {
+    const resp = await fetch(`https://api.lyrics.ovh/v1/${encodeURIComponent(artist)}/${encodeURIComponent(title)}`);
+    if (!resp.ok) return null;
+    const data = await resp.json();
+    return data?.lyrics ? String(data.lyrics).trim() : null;
+  } catch {
+    return null;
+  }
+}
+
 async function cloudFindLrclibLyrics(title, artist) {
   try {
     const resp = await fetch(`https://lrclib.net/api/search?q=${encodeURIComponent(`${title} ${artist}`.trim())}`);
@@ -261,7 +298,11 @@ async function cloudHandleApi(url, options = {}) {
     } else {
       queries.push(rawQuery);
     }
-    const lrclibResults = await cloudSearchLrclibMulti(queries);
+    const primaryQ = queries[0] || rawQuery;
+    const [lrclibResults, itunesResults] = await Promise.all([
+      cloudSearchLrclibMulti(queries),
+      cloudSearchItunes(primaryQ),
+    ]);
     if (!cfg.geminiApiKey) {
       return {
         resolvedFromUrl,
@@ -276,7 +317,7 @@ async function cloudHandleApi(url, options = {}) {
         })),
       };
     }
-    const prompt = `使用者正在搜尋一首歌以製作歌回歌詞本。\n輸入內容：${rawQuery}\n${resolvedFromUrl?.rawTitle ? `網址解析：標題="${resolvedFromUrl.rawTitle}"、作者="${resolvedFromUrl.author}"\n` : ''}${lrclibResults.length > 0 ? `LRCLIB 參考候選：\n${lrclibResults.slice(0, 6).map((r) => `- [id:${r.id}] ${r.title} / ${r.artist}`).join('\n')}\n` : ''}請列出最多 6 首最可能的候選歌曲（若有同名曲或不同版本請一併列出），title 與 artist 必須完全保留官方原文，絕對不可翻譯（例如不可把 with、meets、feat. 翻成中文）。language 填 ja/zh/en/ko/mixed，note 用繁體中文簡短說明。若對應上面 LRCLIB 項目請填 lrclibId，否則 null。\n只回傳 JSON：{"candidates":[{"title":"","artist":"","language":"ja","year":"","note":"","lrclibId":null}]}`;
+    const prompt = `使用者正在搜尋一首歌以製作歌回歌詞本。\n輸入內容：${rawQuery}\n${resolvedFromUrl?.rawTitle ? `網址解析：標題="${resolvedFromUrl.rawTitle}"、作者="${resolvedFromUrl.author}"\n` : ''}${itunesResults.length > 0 ? `iTunes 官方曲庫參考：\n${itunesResults.slice(0, 6).map((r) => `- ${r.title} / ${r.artist} (${r.year}, ${r.album})`).join('\n')}\n` : ''}${lrclibResults.length > 0 ? `LRCLIB 參考候選：\n${lrclibResults.slice(0, 6).map((r) => `- [id:${r.id}] ${r.title} / ${r.artist}`).join('\n')}\n` : ''}請列出最多 6 首最可能的候選歌曲（若有同名曲或不同版本請一併列出），title 與 artist 必須完全保留官方原文，絕對不可翻譯（例如不可把 with、meets、feat. 翻成中文）。language 填 ja/zh/en/ko/mixed，note 用繁體中文簡短說明。若對應上面 LRCLIB 項目請填 lrclibId，否則 null。\n只回傳 JSON：{"candidates":[{"title":"","artist":"","language":"ja","year":"","note":"","lrclibId":null}]}`;
     const raw = await cloudCallGemini({ apiKey: cfg.geminiApiKey, model: cfg.model, prompt, useSearch: true, temperature: 0.1 });
     const parsed = extractJsonFromText(raw);
     return { resolvedFromUrl, usedAi: true, candidates: Array.isArray(parsed.candidates) ? parsed.candidates : [] };
@@ -286,6 +327,7 @@ async function cloudHandleApi(url, options = {}) {
     const { title, artist = '', language = 'ja', note = '', lrclibId = null } = body;
     let ref = lrclibId ? await cloudGetLrclibById(lrclibId) : null;
     if (!ref) ref = await cloudFindLrclibLyrics(title, artist);
+    if (!ref && artist) ref = await cloudFindLyricsOvh(title, artist);
     if (!cfg.geminiApiKey) {
       if (!ref) throw new Error('未設定 Gemini API Key，且免費歌詞庫查無此曲歌詞。');
       const stanzas = ref.replace(/\r\n/g, '\n').split(/\n{2,}/).map((b) => b.split('\n').map((l) => l.trim()).filter(Boolean)).filter((b) => b.length > 0);
@@ -1025,6 +1067,7 @@ async function loadCandidateLyrics(cand, replaceIndex = -1) {
         language: cand.language,
         note: cand.note,
         lrclibId: cand.lrclibId || null,
+        neteaseId: cand.neteaseId || null,
       }),
     });
 
