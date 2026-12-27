@@ -293,7 +293,7 @@ async function cloudHandleApi(url, options = {}) {
     }
     const isJa = language === 'ja' || language === 'mixed';
     const systemInstruction = '你是專業的歌回歌詞本製作與日文歌詞校對專家。';
-    const prompt = `請為歌曲《${title}》（歌手：${artist || '未指定'}，語言：${language}${note ? `，備註：${note}` : ''}）製作歌詞本。\n${ref ? `參考歌詞：\n${ref}\n` : ''}要求：\n1. 提供完整歌詞（不省略副歌、不加翻譯或[Verse]標籤）。\n2. 依唱句與旋律自然斷行（中日文每行約 18 字內、英文 36 字內）。\n3. ${isJa ? '日文每個漢字必須用 {漢字|よみ} 標註平假名，仔細查證歌曲自創讀音（当て字），並將特殊讀音列在 specialReadings。' : '中文使用繁體中文，specialReadings 為 []。'}\n只回傳 JSON：{"title":"","artist":"","language":"${language}","stanzas":[[""]],"specialReadings":[{"kanji":"","reading":"","standardReading":"","note":""}],"sourceInfo":""}`;
+    const prompt = `請為歌曲《${title}》（歌手：${artist || '未指定'}，語言：${language}${note ? `，備註：${note}` : ''}）製作歌詞本。\n${ref ? `參考歌詞：\n${ref}\n` : ''}要求：\n1. 提供完整歌詞（不省略副歌、不加翻譯或[Verse]標籤）。\n2. 依唱句與旋律自然斷行（中日文每行約 18 字內、英文 36 字內）。\n3. ${isJa ? '日文每個漢字必須用 {漢字|よみ} 格式標註平假名（例如：{誰|だれ}と{会|あ}ってた，絕對不可寫成 誰{だれ}），仔細查證歌曲自創讀音（当て字），並將特殊讀音列在 specialReadings。' : '中文使用繁體中文，specialReadings 為 []。'}\n只回傳 JSON：{"title":"","artist":"","language":"${language}","stanzas":[[""]],"specialReadings":[{"kanji":"","reading":"","standardReading":"","note":""}],"sourceInfo":""}`;
     const raw = await cloudCallGemini({ apiKey: cfg.geminiApiKey, model: cfg.model, systemInstruction, prompt, useSearch: true, temperature: 0.15 });
     const parsed = extractJsonFromText(raw);
     const stanzas = (parsed.stanzas || []).map((st) => (Array.isArray(st) ? st.map((l) => String(l).trim()).filter(Boolean) : [])).filter((st) => st.length > 0);
@@ -416,8 +416,8 @@ function escapeHtml(str) {
 }
 
 function renderRubyHtml(text) {
-  // Parse {漢字|よみ} safely into <ruby>漢字<rt>よみ</rt></ruby>
-  const regex = /\{([^|{}]+)\|([^{}]+)\}/g;
+  // Support both {漢字|よみ} and 漢字{よみ} -> <ruby>漢字<rt>よみ</rt></ruby>
+  const regex = /\{([^|{}]+)\|([^{}]+)\}|([\u4e00-\u9fff\u3400-\u4dbf々ヶ]+)\{([^{}|]+)\}/g;
   let result = '';
   let lastIndex = 0;
   let match;
@@ -425,8 +425,8 @@ function renderRubyHtml(text) {
     if (match.index > lastIndex) {
       result += escapeHtml(text.slice(lastIndex, match.index));
     }
-    const base = escapeHtml(match[1]);
-    const rt = escapeHtml(match[2]);
+    const base = escapeHtml(match[1] || match[3]);
+    const rt = escapeHtml(match[2] || match[4]);
     result += `<ruby>${base}<rt>${rt}</rt></ruby>`;
     lastIndex = regex.lastIndex;
   }
