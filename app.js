@@ -276,7 +276,7 @@ async function cloudHandleApi(url, options = {}) {
         })),
       };
     }
-    const prompt = `使用者正在搜尋一首歌以製作歌回歌詞本。\n輸入內容：${rawQuery}\n${resolvedFromUrl?.rawTitle ? `網址解析：標題="${resolvedFromUrl.rawTitle}"、作者="${resolvedFromUrl.author}"\n` : ''}${lrclibResults.length > 0 ? `LRCLIB 參考候選：\n${lrclibResults.slice(0, 6).map((r) => `- [id:${r.id}] ${r.title} / ${r.artist}`).join('\n')}\n` : ''}請列出最多 6 首最可能的候選歌曲（若有同名曲或不同版本請一併列出），language 填 ja/zh/en/ko/mixed，note 用繁體中文簡短說明。若對應上面 LRCLIB 項目請填 lrclibId，否則 null。\n只回傳 JSON：{"candidates":[{"title":"","artist":"","language":"ja","year":"","note":"","lrclibId":null}]}`;
+    const prompt = `使用者正在搜尋一首歌以製作歌回歌詞本。\n輸入內容：${rawQuery}\n${resolvedFromUrl?.rawTitle ? `網址解析：標題="${resolvedFromUrl.rawTitle}"、作者="${resolvedFromUrl.author}"\n` : ''}${lrclibResults.length > 0 ? `LRCLIB 參考候選：\n${lrclibResults.slice(0, 6).map((r) => `- [id:${r.id}] ${r.title} / ${r.artist}`).join('\n')}\n` : ''}請列出最多 6 首最可能的候選歌曲（若有同名曲或不同版本請一併列出），title 與 artist 必須完全保留官方原文，絕對不可翻譯（例如不可把 with、meets、feat. 翻成中文）。language 填 ja/zh/en/ko/mixed，note 用繁體中文簡短說明。若對應上面 LRCLIB 項目請填 lrclibId，否則 null。\n只回傳 JSON：{"candidates":[{"title":"","artist":"","language":"ja","year":"","note":"","lrclibId":null}]}`;
     const raw = await cloudCallGemini({ apiKey: cfg.geminiApiKey, model: cfg.model, prompt, useSearch: true, temperature: 0.1 });
     const parsed = extractJsonFromText(raw);
     return { resolvedFromUrl, usedAi: true, candidates: Array.isArray(parsed.candidates) ? parsed.candidates : [] };
@@ -293,14 +293,14 @@ async function cloudHandleApi(url, options = {}) {
     }
     const isJa = language === 'ja' || language === 'mixed';
     const systemInstruction = '你是專業的歌回歌詞本製作與日文歌詞校對專家。';
-    const prompt = `請為歌曲《${title}》（歌手：${artist || '未指定'}，語言：${language}${note ? `，備註：${note}` : ''}）製作歌詞本。\n${ref ? `參考歌詞：\n${ref}\n` : ''}要求：\n1. 提供完整歌詞（不省略副歌、不加翻譯或[Verse]標籤）。\n2. 依唱句與旋律自然斷行（中日文每行約 18 字內、英文 36 字內）。\n3. ${isJa ? '日文每個漢字必須用 {漢字|よみ} 格式標註平假名（例如：{誰|だれ}と{会|あ}ってた，絕對不可寫成 誰{だれ}），仔細查證歌曲自創讀音（当て字），並將特殊讀音列在 specialReadings。' : '中文使用繁體中文，specialReadings 為 []。'}\n只回傳 JSON：{"title":"","artist":"","language":"${language}","stanzas":[[""]],"specialReadings":[{"kanji":"","reading":"","standardReading":"","note":""}],"sourceInfo":""}`;
+    const prompt = `請為歌曲《${title}》（歌手：${artist || '未指定'}，語言：${language}${note ? `，備註：${note}` : ''}）製作歌詞本。\n${ref ? `參考歌詞：\n${ref}\n` : ''}要求：\n1. 提供完整歌詞（不省略副歌、不加翻譯或[Verse]標籤）。\n2. title 與 artist 必須原封不動保留原文，絕對不可翻譯。\n3. 依唱句與旋律自然斷行（中日文每行約 18 字內、英文 36 字內）。\n4. ${isJa ? '日文每個漢字必須用 {漢字|よみ} 格式標註平假名（例如：{誰|だれ}と{会|あ}ってた，絕對不可寫成 誰{だれ}），仔細查證歌曲自創讀音（当て字），並將特殊讀音列在 specialReadings。' : '中文使用繁體中文，specialReadings 為 []。'}\n只回傳 JSON：{"title":"${title}","artist":"${artist}","language":"${language}","stanzas":[[""]],"specialReadings":[{"kanji":"","reading":"","standardReading":"","note":""}],"sourceInfo":""}`;
     const raw = await cloudCallGemini({ apiKey: cfg.geminiApiKey, model: cfg.model, systemInstruction, prompt, useSearch: true, temperature: 0.15 });
     const parsed = extractJsonFromText(raw);
     const stanzas = (parsed.stanzas || []).map((st) => (Array.isArray(st) ? st.map((l) => String(l).trim()).filter(Boolean) : [])).filter((st) => st.length > 0);
     if (stanzas.length === 0) throw new Error('未能取得有效歌詞內容');
     return {
-      title: parsed.title || title,
-      artist: parsed.artist || artist,
+      title: title || parsed.title,
+      artist: artist || parsed.artist,
       language: parsed.language || language,
       stanzas,
       specialReadings: Array.isArray(parsed.specialReadings) ? parsed.specialReadings : [],
@@ -537,7 +537,7 @@ function buildPageHtml(song) {
     bottomHtml = `<div class="bottom-title-block">${escapeHtml(titleLabel)}${legendInline}</div>`;
   }
 
-  return `<div class="a4-page" data-lang="${escapeHtml(song.language)}" style="${styleVars}"><div class="page-columns">${topHtml}${bodyHtml}${bottomHtml}</div></div>`;
+  return `<div class="a4-page" translate="no" data-lang="${escapeHtml(song.language)}" style="${styleVars}"><div class="page-columns">${topHtml}${bodyHtml}${bottomHtml}</div></div>`;
 }
 
 // ============================================================
