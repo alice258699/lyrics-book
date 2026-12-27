@@ -715,7 +715,7 @@ html, body {
 }
 
 .top-header-block {
-  margin-bottom: var(--stanza-gap, 14pt);
+  margin-bottom: max(16pt, var(--stanza-gap, 16pt));
   break-inside: avoid;
 }
 
@@ -773,7 +773,7 @@ html, body {
 
 .bottom-title-block {
   font-family: var(--title-font);
-  margin-top: calc(var(--stanza-gap, 14pt) * 1.1);
+  margin-top: max(16pt, calc(var(--stanza-gap, 14pt) * 1.1));
   text-align: right;
   font-size: calc(var(--font-size, 11.5pt) * 1.08);
   font-weight: 400;
