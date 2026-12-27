@@ -932,7 +932,7 @@ function buildExportDocumentHtml(songsToExport) {
     line-height: var(--line-height, 1.95);
     letter-spacing: 0.02em;
   }
-  .top-header-block { margin-bottom: var(--stanza-gap, 14pt); break-inside: avoid; }
+  .top-header-block { margin-bottom: max(16pt, var(--stanza-gap, 16pt)); break-inside: avoid; }
   .top-title { font-family: "TitleThenKhung", "SweiGothicTC", "SweiGothicJP", serif; font-size: calc(var(--font-size, 11.5pt) * 1.25); font-weight: 400; line-height: 1.4; color: #1f1f1f; }
   .top-artist { font-family: "TitleThenKhung", "SweiGothicTC", "SweiGothicJP", serif; font-size: calc(var(--font-size, 11.5pt) * 1.0); text-align: right; color: #333; line-height: 1.4; }
   .legend-block { margin-top: 4pt; text-align: right; font-size: calc(var(--font-size, 11.5pt) * 0.85); line-height: 1.45; }
@@ -941,7 +941,7 @@ function buildExportDocumentHtml(songsToExport) {
   .lyric-line { margin: 0; padding: 0; word-break: keep-all; overflow-wrap: break-word; break-inside: avoid; }
   .lyric-line ruby { ruby-position: over; ruby-align: center; }
   .lyric-line rt { font-size: 0.52em; font-weight: 400; line-height: 1; letter-spacing: 0; }
-  .bottom-title-block { font-family: "TitleThenKhung", "SweiGothicTC", "SweiGothicJP", serif; margin-top: calc(var(--stanza-gap, 14pt) * 1.1); text-align: right; font-size: calc(var(--font-size, 11.5pt) * 1.08); font-weight: 400; color: #222; break-inside: avoid; }
+  .bottom-title-block { font-family: "TitleThenKhung", "SweiGothicTC", "SweiGothicJP", serif; margin-top: max(16pt, calc(var(--stanza-gap, 14pt) * 1.1)); text-align: right; font-size: calc(var(--font-size, 11.5pt) * 1.08); font-weight: 400; color: #222; break-inside: avoid; }
 </style>
 </head>
 <body>
