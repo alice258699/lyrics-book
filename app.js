@@ -594,7 +594,9 @@ function measureLayout(song, layoutCandidate) {
   const page = host.firstElementChild;
   const cols = page.querySelector('.page-columns');
 
-  const overflows = cols.scrollWidth > cols.clientWidth + 2 || cols.scrollHeight > cols.clientHeight + 2;
+  // In CSS multi-column (column-fill: auto), spilling onto page 2 creates an extra column (scrollWidth > clientWidth).
+  // Allow a small vertical tolerance for <ruby> <rt> overhang so it doesn't falsely warn.
+  const overflows = cols.scrollWidth > cols.clientWidth + 4 || cols.scrollHeight > cols.clientHeight + 16;
 
   // Check if any lyric line wraps into 2+ visual lines
   const lines = cols.querySelectorAll('.lyric-line');
@@ -1264,7 +1266,7 @@ async function loadSystemInfo() {
       printBtn.classList.remove('btn-ghost');
       printBtn.classList.add('btn-accent');
       printBtn.style.flex = '1 1 100%';
-      printBtn.textContent = '📄 匯出 / 另存 PDF（支援電腦 & iPad）';
+      printBtn.textContent = '📄 另存 PDF（在列印視窗選「另存為 PDF」）';
     }
 
     $('modelSelect').value = cfg.model;
