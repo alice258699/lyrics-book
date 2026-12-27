@@ -470,7 +470,8 @@ ${lrclibResults.length > 0 ? `LRCLIB 資料庫參考候選：\n${lrclibResults.s
 請使用 Google 搜尋確認這首歌的資訊：
 1. 如果使用者只輸入歌名，而且有多首知名同名或近似歌名的歌曲（例如不同歌手的同名歌、翻唱/不同版本如 Yui final ver.、中/日文同名曲），請列出最多 6 首最可能的候選歌曲，讓使用者挑選！
 2. 如果使用者貼的是明確指向單一歌曲的網址，請將該首最準確的歌曲排在第一個（若仍有原唱版本差異也可附帶列出）。
-3. language 請填 "ja"（日文）、"zh"（中文）、"en"（英文）、"ko"（韓文）或 "mixed"（混合，若含日文歌詞請優先填 "ja"）。
+3. title 與 artist 必須完全保留官方原文，絕對不可翻譯（例如不可把 with、meets、feat. 翻成中文）。
+4. language 請填 "ja"（日文）、"zh"（中文）、"en"（英文）、"ko"（韓文）或 "mixed"（混合，若含日文歌詞請優先填 "ja"）。
 4. note 請用繁體中文簡短說明辨識資訊（例如：動畫《葬送的芙莉蓮》OP、電影主題曲、Vocaloid 初音未來、專輯名等）。
 5. 如果某候選對應到上面的 LRCLIB 項目，請填入其數字 id 到 lrclibId，否則填 null。
 
@@ -623,8 +624,8 @@ ${referenceLyrics ? `【參考歌詞（來自 LRCLIB，請核對完整性與正�
   }
 
   return {
-    title: parsed.title || title,
-    artist: parsed.artist || artist,
+    title: title || parsed.title,
+    artist: artist || parsed.artist,
     language: parsed.language || language,
     stanzas,
     specialReadings: Array.isArray(parsed.specialReadings) ? parsed.specialReadings : [],
